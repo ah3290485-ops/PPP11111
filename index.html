@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>اختبار عملة MB20</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 24px;
+      display: flex;
+      justify-content: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 22px;
+      box-sizing: border-box;
+    }
+    h1 { margin: 0 0 8px; font-size: 20px; }
+    p { margin: 6px 0; color: #cbd5e1; font-size: 14px; word-break: break-all; }
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 10px;
+      padding: 11px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-size: 14px;
+    }
+    button {
+      width: 100%;
+      margin-top: 12px;
+      padding: 12px;
+      border: 0;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-connect { background: #f59e0b; color: #0f172a; }
+    .btn-send { background: #22c55e; color: #052e16; }
+    .btn-secondary { background: #334155; color: #f8fafc; }
+    .status {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    a { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>واجهة اختبار MB20 (BEP-20)</h1>
+    <p id="contractInfo">العقد: ضع العقد الكامل داخل الكود</p>
+
+    <button class="btn-connect" id="connectBtn">ربط MetaMask</button>
+    <button class="btn-secondary" id="refreshBtn">تحديث الرصيد</button>
+
+    <p id="accountText">الحساب: غير متصل</p>
+    <p id="balanceText">رصيد MB20: -</p>
+
+    <input id="toInput" placeholder="عنوان المستلم (0x...)" />
+    <input id="amountInput" type="number" step="any" placeholder="الكمية (مثال: 1)" />
+
+    <button class="btn-send" id="sendBtn">إرسال MB20</button>
+
+    <div class="status" id="statusBox">الحالة: بانتظار الربط.</div>
+  </div>
+
+  <script>
+    // استبدل هذا العنوان بالعنوان الكامل (42 خانة) من BscScan
+    const TOKEN_ADDRESS = "0xBBCDe774D636050b669eD0430b2A78d...";
+    const BSC_CHAIN_ID = "0x38"; // 56
+
+    let account = null;
+    let decimals = 18;
+
+    const statusBox = document.getElementById("statusBox");
+    document.getElementById("contractInfo").textContent = "العقد: " + TOKEN_ADDRESS;
+
+    function setStatus(html) {
+      statusBox.innerHTML = html;
+    }
+
+    function isValidAddress(addr) {
+      return /^0x[a-fA-F0-9]{40}$/.test(addr.trim());
+    }
+
+    function encodeAddress(addr) {
+      return addr.trim().toLowerCase().slice(2).padStart(64, "0");
+    }
+
+    function encodeUint256(amountStr, dec) {
+      const clean = amountStr.trim();
+      if (!/^\d+(\.\d+)?$/.test(clean)) throw new Error("أدخل رقماً صحيحاً.");
+      const [intPart, fracPart = ""] = clean.split(".");
+      const frac = (fracPart + "0".repeat(dec)).slice(0, dec);
+      const val = BigInt(intPart) * (10n ** BigInt(dec)) + BigInt(frac || "0");
+      if (val <= 0n) throw new Error("الكمية يجب أن تكون أكبر من صفر.");
+      return val.toString(16).padStart(64, "0");
+    }
+
+    function formatUnits(rawHex, dec) {
+      const raw = BigInt(rawHex || "0x0");
+      const base = 10n ** BigInt(dec);
+      const whole = raw / base;
+      const frac = (raw % base).toString().padStart(dec, "0").replace(/0+$/, "");
+      return frac ? ${whole}.${frac.slice(0, 6)} : whole.toString();
+    }
+
+    async function ensureBsc() {
+      const currentChain = await window.ethereum.request({ method: "eth_chainId" });
+      if (currentChain !== BSC_CHAIN_ID) {
+        await window.ethereum.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: BSC_CHAIN_ID }]
+        });
+      }
+    }
+
+    async function loadDecimals() {
+      try {
+        const res = await window.ethereum.request({
+          method: "eth_call",
+          params: [{ to: TOKEN_ADDRESS, data: "0x313ce567" }, "latest"]
+        });
+        if (res && res !== "0x") decimals = Number(BigInt(res));
+      } catch (_) {
+        decimals = 18;
+      }
+    }
+
+    async function refreshBalance() {
+      if (!account) return;
+      if (!isValidAddress(TOKEN_ADDRESS)) {
+        setStatus("تنبيه: ضع عنوان عقد MB20 الكامل (42 خانة) داخل الكود أولاً.");
+        return;
+      }
+      const data = "0x70a08231" + encodeAddress(account);
+      const res = await window.ethereum.request({
+        method: "eth_call",
+        params: [{ to: TOKEN_ADDRESS, data }, "latest"]
+      });
+      document.getElementById("balanceText").textContent =
+        "رصيد MB20: " + formatUnits(res, decimals);
+    }
+
+    document.getElementById("connectBtn").onclick = async () => {
+      try {
+        if (!window.ethereum) return setStatus("لم يتم العثور على MetaMask في المتصفح.");
+        await ensureBsc();
+        const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+        account = accounts[0];
+        document.getElementById("accountText").textContent = "الحساب: " + account;
+        await loadDecimals();
+        await refreshBalance();
+        setStatus("تم الربط بنجاح على BNB Smart Chain.");
+      } catch (err) {
+        setStatus("خطأ أثناء الربط: " + (err.message || err));
+      }
+    };
+
+    document.getElementById("refreshBtn").onclick = async () => {
+      try {
+        await refreshBalance();
+        setStatus("تم تحديث الرصيد.");
+      } catch (err) {
+        setStatus("تعذر تحديث الرصيد: " + (err.message || err));
+      }
+    };
+
+    document.getElementById("sendBtn").onclick = async () => {
+      try {
+        if (!account) return setStatus("اربط MetaMask أولاً.");
+        if (!isValidAddress(TOKEN_ADDRESS)) {
+          return setStatus("ضع عنوان عقد MB20 الكامل (42 خانة) داخل الكود أولاً.");
+        }
+        const to = document.getElementById("toInput").value.trim();
+        const amount = document.getElementById("amountInput").value.trim();
+        if (!isValidAddress(to)) return setStatus("عنوان المستلم غير صحيح.");
+
+        await ensureBsc();
+        const data = "0xa9059cbb" + encodeAddress(to) + encodeUint256(amount, decimals);
+        const txHash = await window.ethereum.request({
+          method: "eth_sendTransaction",
+          params: [{ from: account, to: TOKEN_ADDRESS, data }]
+        });
+
+        const scanUrl = https://bscscan.com/tx/${txHash};
+        setStatus(
+          تم إرسال المعاملة.<br>Hash: ${txHash}<br><a href="${scanUrl}" target="_blank" rel="noopener">عرض على BscScan</a>
+        );
+        setTimeout(refreshBalance, 4000);
+      } catch (err) {
+        setStatus("فشل الإرسال: " + (err.message || err));
+      }
+    };
+  </script>
+</body>
+</html>
