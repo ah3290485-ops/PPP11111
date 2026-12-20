@@ -64,7 +64,7 @@
 <body>
   <div class="card">
     <h1>واجهة اختبار MB20 (BEP-20)</h1>
-    <p id="contractInfo">العقد: ضع العقد الكامل داخل الكود</p>
+    <p id="contractInfo">العقد: جارٍ التحميل...</p>
 
     <button class="btn-connect" id="connectBtn">ربط MetaMask</button>
     <button class="btn-secondary" id="refreshBtn">تحديث الرصيد</button>
@@ -81,8 +81,7 @@
   </div>
 
   <script>
-    // استبدل هذا العنوان بالعنوان الكامل (42 خانة) من BscScan
-    const TOKEN_ADDRESS = "0xBBCDe774D636050b669eD0430b2A78d...";
+    const TOKEN_ADDRESS = "0xbbcde774d636050b669ed0430b2a78dae9c19982";
     const BSC_CHAIN_ID = "0x38"; // 56
 
     let account = null;
@@ -146,7 +145,7 @@
     async function refreshBalance() {
       if (!account) return;
       if (!isValidAddress(TOKEN_ADDRESS)) {
-        setStatus("تنبيه: ضع عنوان عقد MB20 الكامل (42 خانة) داخل الكود أولاً.");
+        setStatus("تنبيه: عنوان العقد غير صحيح.");
         return;
       }
       const data = "0x70a08231" + encodeAddress(account);
@@ -186,7 +185,7 @@
       try {
         if (!account) return setStatus("اربط MetaMask أولاً.");
         if (!isValidAddress(TOKEN_ADDRESS)) {
-          return setStatus("ضع عنوان عقد MB20 الكامل (42 خانة) داخل الكود أولاً.");
+          return setStatus("عنوان العقد غير صحيح.");
         }
         const to = document.getElementById("toInput").value.trim();
         const amount = document.getElementById("amountInput").value.trim();
